@@ -39,7 +39,9 @@ export default function Cart({ user, setUser, cart, setCart }) {
 
     try {
       await axios.post("http://localhost:5000/api/orders", {
+        userId: user?._id || user?.id || null,
         customerName: user?.username || cardForm.name || ewalletForm.accountName || "Guest",
+        email: user?.email || "",
         items: cart.map((item) => ({
           name: item.name,
           price: item.price,
@@ -49,7 +51,7 @@ export default function Cart({ user, setUser, cart, setCart }) {
         paymentMethod: paymentMethod === "card" ? "Credit/Debit Card" : ewalletForm.provider,
       });
 
-      alert(`Order totaling ₱${totalAmount} saved to MongoDB!`);
+      alert(`Order totaling ₱${totalAmount} saved! Check your 'Profile' page for order history.`);
       setCart([]);
       navigate("/shop");
     } catch (err) {

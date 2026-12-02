@@ -38,6 +38,49 @@ app.get("/api/orders", async (req, res) => {
   }
 });
 
+app.delete("/api/orders/:id", async (req, res) => {
+  try {
+    const deleted = await Order.findByIdAndDelete(req.params.id);
+    if (!deleted) return res.status(404).json({ message: "Order not found" });
+    res.json({ message: "Order deleted successfully", deleted });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Update an existing order by ID (e.g., payment method or updated items/total)
+app.put("/api/orders/:id", async (req, res) => {
+  try {
+    const { items, paymentMethod, customerName } = req.body;
+
+    // Recalculate totalAmount automatically if items array was updated
+    const updatedFields = {};
+    if (paymentMethod !== undefined) updatedFields.paymentMethod = paymentMethod;
+    if (customerName !== undefined) updatedFields.customerName = customerName;
+    if (Array.isArray(items)) {
+      updatedFields.items = items;
+      updatedFields.totalAmount = items.reduce(
+        (sum, item) => sum + Number(item.price || 0),
+        0
+      );
+    }
+
+    const updatedOrder = await Order.findByIdAndUpdate(
+      req.params.id,
+      updatedFields,
+      { new: true }
+    );
+
+    if (!updatedOrder) {
+      return res.status(404).json({ message: "Order not found" });
+    }
+
+    res.json(updatedOrder);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Get logged-in user's cart
 app.get("/api/users/:id/cart", async (req, res) => {
   try {
