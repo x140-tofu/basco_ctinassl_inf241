@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import axios from "axios";
 import Home from "./pages/Home";
 import Shop from "./pages/Shop";
@@ -74,11 +74,20 @@ export default function App() {
         />
         <Route
           path="/shop/admin"
-          element={<AdminShop user={user} />}
+          element={<AdminShop user={user} setUser={setUser} />}
         />
         <Route path="/signup" element={<SignUp setUser={setUser} />} />
         <Route path="/login" element={<Login setUser={setUser} />} />
-        <Route path="/profile" element={<Profile user={user} setUser={setUser} />} />
+        <Route
+          path="/profile"
+          element={
+            user ? (
+              <Profile user={user} setUser={setUser} />
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
+        />
       </Routes>
     </BrowserRouter>
   );

@@ -72,7 +72,6 @@ export default function AdminShop({ user }) {
     fetchOrders();
   }, []);
 
-  // Identify products at or below the low-stock threshold
   const lowStockProducts = products.filter(
     (p) => (p.stock ?? 0) <= Number(lowStockThreshold)
   );
@@ -250,7 +249,7 @@ export default function AdminShop({ user }) {
                 </div>
               </>
             ) : (
-              <span>All crochet products are above the low-stock threshold.</span>
+              <span>✅ All crochet products are above the low-stock threshold.</span>
             )}
           </div>
 

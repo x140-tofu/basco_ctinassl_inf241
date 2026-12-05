@@ -1,177 +1,204 @@
-import { useEffect, useState } from "react";
-import { NavLink, Link } from "react-router-dom";
+import { useState, useEffect, useRef } from "react";
+import { NavLink, Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 
-const API_URL = "http://localhost:5000/api/products";
-const ORDERS_URL = "http://localhost:5000/api/orders";
+export default function Profile({ user, setUser }) {
+  const navigate = useNavigate();
+  const fileInputRef = useRef(null);
 
-export default function AdminShop({ user }) {
-  const [products, setProducts] = useState([]);
-  const [search, setSearch] = useState("");
-  const [lowStockThreshold, setLowStockThreshold] = useState(3);
-
-  const [showModal, setShowModal] = useState(false);
-  const [showHistoryModal, setShowHistoryModal] = useState(false);
-  const [showOrdersModal, setShowOrdersModal] = useState(false);
-
-  const [historyLogs, setHistoryLogs] = useState([]);
-  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [activeTab, setActiveTab] = useState("info"); // "info" | "purchases"
+  const [form, setForm] = useState({
+    displayName: "",
+    username: "",
+    age: "",
+    email: "",
+    address: "",
+    mobileNumber: "",
+    profileImage: "",
+  });
 
   const [orders, setOrders] = useState([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
 
-  const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState({
-    name: "",
-    description: "",
-    price: "",
-    stock: 10,
-    imageUrl: "",
-  });
+  // Order editing state
+  const [editingOrderId, setEditingOrderId] = useState(null);
+  const [editPaymentMethod, setEditPaymentMethod] = useState("");
+  const [editItems, setEditItems] = useState([]);
 
-  const adminName = user?.displayName || user?.username || "Admin";
+  const isAdmin =
+    user?.role === "admin" || user?.username?.toLowerCase() === "admin";
 
-  const fetchProducts = async (query = "") => {
-    try {
-      const res = await axios.get(`${API_URL}?search=${encodeURIComponent(query)}`);
-      setProducts(res.data);
-    } catch (err) {
-      console.error("Error fetching products:", err);
+  // Populate form from user prop & fetch latest profile from MongoDB
+  useEffect(() => {
+    if (!user) {
+      navigate("/login");
+      return;
     }
-  };
 
-  const fetchHistory = async () => {
-    setLoadingHistory(true);
-    try {
-      const res = await axios.get(`${API_URL}/history`);
-      setHistoryLogs(res.data);
-    } catch (err) {
-      console.error("Error fetching edit history:", err);
-    } finally {
-      setLoadingHistory(false);
+    const userId = user._id || user.id;
+    setForm({
+      displayName: user.displayName || "",
+      username: user.username || "",
+      age: user.age || "",
+      email: user.email || "",
+      address: user.address || "",
+      mobileNumber: user.mobileNumber || "",
+      profileImage: user.profileImage || "",
+    });
+
+    if (userId) {
+      axios
+        .get(`http://localhost:5000/api/users/${userId}`)
+        .then((res) => {
+          const fresh = res.data;
+          setForm({
+            displayName: fresh.displayName || "",
+            username: fresh.username || "",
+            age: fresh.age || "",
+            email: fresh.email || "",
+            address: fresh.address || "",
+            mobileNumber: fresh.mobileNumber || "",
+            profileImage: fresh.profileImage || "",
+          });
+        })
+        .catch((err) => console.error("Error loading profile:", err));
     }
-  };
+  }, [user, navigate]);
 
-  const fetchOrders = async () => {
+  // Fetch user's order history when switching to Purchases tab
+  const fetchUserOrders = async () => {
+    if (!user) return;
     setLoadingOrders(true);
     try {
-      const res = await axios.get(ORDERS_URL);
-      setOrders(Array.isArray(res.data) ? res.data : []);
+      const res = await axios.get("http://localhost:5000/api/orders");
+      const allOrders = Array.isArray(res.data) ? res.data : [];
+      const userId = user._id || user.id;
+
+      const userOrders = allOrders.filter(
+        (order) =>
+          (userId && order.userId === userId) ||
+          (user.username && order.customerName === user.username) ||
+          (user.email && order.email === user.email)
+      );
+      setOrders(userOrders);
     } catch (err) {
-      console.error("Error fetching customer orders:", err);
+      console.error("Error fetching purchases:", err);
     } finally {
       setLoadingOrders(false);
     }
   };
 
   useEffect(() => {
-    fetchProducts(search);
-  }, [search]);
+    if (activeTab === "purchases") {
+      fetchUserOrders();
+    }
+  }, [activeTab]);
 
-  // Fetch customer orders on page load so the badge count is always live
-  useEffect(() => {
-    fetchOrders();
-  }, []);
-
-  const lowStockProducts = products.filter(
-    (p) => (p.stock ?? 0) <= Number(lowStockThreshold)
-  );
-
-  const handleOpenHistory = () => {
-    setShowHistoryModal(true);
-    fetchHistory();
+  const handleLogout = () => {
+    localStorage.removeItem("kkwt_user");
+    localStorage.removeItem("kkwt_token");
+    localStorage.removeItem("kkwt_cart");
+    if (setUser) {
+      setUser(null);
+      navigate("/login");
+    } else {
+      window.location.href = "/login";
+    }
   };
 
-  const handleOpenOrders = () => {
-    setShowOrdersModal(true);
-    fetchOrders();
+  const handleAvatarUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setForm((prev) => ({ ...prev, profileImage: reader.result }));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleRemoveAvatar = () => {
+    setForm((prev) => ({ ...prev, profileImage: "" }));
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    const userId = user?._id || user?.id;
+    if (!userId) return;
+
+    try {
+      const res = await axios.put(`http://localhost:5000/api/users/${userId}`, {
+        displayName: form.displayName,
+        username: form.username,
+        age: form.age,
+        email: form.email,
+        address: form.address,
+        mobileNumber: form.mobileNumber,
+        profileImage: form.profileImage,
+      });
+
+      const updatedUser = { ...user, ...res.data };
+      localStorage.setItem("kkwt_user", JSON.stringify(updatedUser));
+      if (setUser) setUser(updatedUser);
+      alert("Profile saved successfully!");
+    } catch (err) {
+      alert(err.response?.data?.message || "Failed to update profile.");
+    }
+  };
+
+  // Order Edit & Delete handlers
+  const startEditingOrder = (order) => {
+    setEditingOrderId(order._id);
+    setEditPaymentMethod(order.paymentMethod || "GCash");
+    setEditItems([...(order.items || [])]);
+  };
+
+  const cancelEditingOrder = () => {
+    setEditingOrderId(null);
+    setEditPaymentMethod("");
+    setEditItems([]);
+  };
+
+  const removeEditItem = (idxToRemove) => {
+    setEditItems((prev) => prev.filter((_, idx) => idx !== idxToRemove));
+  };
+
+  const saveEditedOrder = async (orderId) => {
+    if (editItems.length === 0) {
+      alert("An order must have at least 1 item. Use Delete to cancel the entire order.");
+      return;
+    }
+
+    try {
+      const res = await axios.put(`http://localhost:5000/api/orders/${orderId}`, {
+        paymentMethod: editPaymentMethod,
+        items: editItems,
+      });
+
+      setOrders((prev) =>
+        prev.map((o) => (o._id === orderId ? res.data : o))
+      );
+      cancelEditingOrder();
+    } catch (err) {
+      alert("Failed to update order.");
+    }
   };
 
   const handleDeleteOrder = async (orderId) => {
-    if (!window.confirm("Remove this customer order record?")) return;
+    if (!window.confirm("Are you sure you want to delete this order from your history?")) {
+      return;
+    }
     try {
-      await axios.delete(`${ORDERS_URL}/${orderId}`);
+      await axios.delete(`http://localhost:5000/api/orders/${orderId}`);
       setOrders((prev) => prev.filter((o) => o._id !== orderId));
     } catch (err) {
       alert("Failed to delete order.");
     }
   };
 
-  const openCreateModal = () => {
-    setEditingId(null);
-    setForm({
-      name: "",
-      description: "",
-      price: "",
-      stock: 10,
-      imageUrl: "/images/shop_beanie.png",
-    });
-    setShowModal(true);
-  };
-
-  const openEditModal = (product) => {
-    setEditingId(product._id);
-    setForm({
-      name: product.name,
-      description: product.description,
-      price: product.price,
-      stock: product.stock ?? 0,
-      imageUrl: product.imageUrl,
-    });
-    setShowModal(true);
-  };
-
-  const handleSaveProduct = async (e) => {
-    e.preventDefault();
-    const payload = {
-      ...form,
-      price: Number(form.price),
-      stock: Number(form.stock),
-      adminName,
-    };
-
-    try {
-      if (editingId) {
-        await axios.put(`${API_URL}/${editingId}`, payload);
-      } else {
-        await axios.post(API_URL, payload);
-      }
-      setShowModal(false);
-      fetchProducts(search);
-    } catch (err) {
-      alert(err.response?.data?.message || "Failed to save product.");
-    }
-  };
-
-  const handleQuickStockChange = async (product, delta) => {
-    const nextStock = Math.max(0, (product.stock ?? 0) + delta);
-    try {
-      await axios.put(`${API_URL}/${product._id}`, {
-        name: product.name,
-        description: product.description,
-        price: product.price,
-        stock: nextStock,
-        imageUrl: product.imageUrl,
-        adminName,
-      });
-      fetchProducts(search);
-    } catch (err) {
-      alert("Failed to update stock.");
-    }
-  };
-
-  const handleDelete = async (id) => {
-    if (!window.confirm("Delete this crochet product from inventory?")) return;
-    try {
-      await axios.delete(`${API_URL}/${id}?adminName=${encodeURIComponent(adminName)}`);
-      fetchProducts(search);
-    } catch (err) {
-      alert("Failed to delete product.");
-    }
-  };
-
   return (
-    <div className="shop-page-wrapper">
+    <div className="profile-page-wrapper">
       {/* TOP BAR */}
       <header className="shop-navbar">
         <div className="shop-nav-left">
@@ -180,380 +207,326 @@ export default function AdminShop({ user }) {
             <span>KKWT</span>
           </Link>
 
-          <div className="search-box">
-            <input
-              type="text"
-              placeholder="Search inventory..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9e858d" strokeWidth="2.3">
-              <circle cx="11" cy="11" r="7" />
-              <line x1="16.5" y1="16.5" x2="21" y2="21" strokeLinecap="round" />
-            </svg>
-          </div>
+          <h1 className="navbar-page-title">Profile</h1>
         </div>
 
         <nav className="nav-links">
           <NavLink to="/" end>Home</NavLink>
-          <NavLink to="/shop">Customer Shop</NavLink>
-          <NavLink to="/shop/admin">Admin</NavLink>
+          <NavLink to="/shop">Shop</NavLink>
 
-          {user ? (
-            <Link to="/profile" className="pill-btn btn-plum">
-              {user.displayName || user.username}
-            </Link>
-          ) : (
-            <Link to="/login" className="pill-btn btn-plum">
-              Login
-            </Link>
-          )}
+          {isAdmin && <NavLink to="/shop/admin">Admin</NavLink>}
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="logout-icon-btn"
+            title="Logout"
+          >
+            <svg
+              width="26"
+              height="26"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#723d4e"
+              strokeWidth="2.3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+            <span>Logout</span>
+          </button>
         </nav>
       </header>
 
-      {/* MAIN CONTENT */}
-      <main className="shop-container">
-        <div className="shop-header-row admin-header-row">
-          <h1 className="shop-title admin-shop-title">
-            Manage Crochet Products &amp; Stocks
-          </h1>
-
-          <div className="shop-header-actions admin-header-actions">
-            <button className="crud-add-btn orders-nav-btn" onClick={handleOpenOrders}>
-              <span>Orders</span>
-              {orders.length > 0 && (
-                <span className="orders-count-pill">{orders.length}</span>
-              )}
-            </button>
-            <button className="crud-add-btn" onClick={handleOpenHistory}>
-              History
-            </button>
-            <button className="crud-add-btn" onClick={openCreateModal}>
-              + Add Product
-            </button>
-          </div>
-        </div>
-
-        {/* LOW-STOCK ALERT BANNER */}
-        <div className={`low-stock-banner ${lowStockProducts.length > 0 ? "has-alerts" : ""}`}>
-          <div className="low-stock-banner-left">
-            {lowStockProducts.length > 0 ? (
-              <>
-                <span className="low-stock-icon">⚠️</span>
-                <div>
-                  <strong>Low Stock Alert ({lowStockProducts.length}): </strong>
-                  <span>
-                    {lowStockProducts
-                      .map((p) => `${p.name} (${p.stock ?? 0} left)`)
-                      .join(", ")}
-                  </span>
-                </div>
-              </>
+      {/* MAIN SPLIT CONTAINER */}
+      <main className="profile-container">
+        {/* LEFT: AVATAR & PHOTO BUTTONS */}
+        <div className="profile-avatar-section">
+          <div className="profile-avatar-circle">
+            {form.profileImage ? (
+              <img
+                src={form.profileImage}
+                alt="Profile Avatar"
+                className="profile-avatar-img"
+              />
             ) : (
-              <span>✅ All crochet products are above the low-stock threshold.</span>
+              <svg width="165" height="165" viewBox="0 0 24 24" fill="#ffffff">
+                <circle cx="12" cy="8" r="4.5" />
+                <path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" />
+              </svg>
             )}
           </div>
 
-          <label className="threshold-control">
-            <span>Alert Threshold:</span>
-            <input
-              type="number"
-              min="0"
-              max="99"
-              value={lowStockThreshold}
-              onChange={(e) => setLowStockThreshold(Math.max(0, Number(e.target.value)))}
-            />
-          </label>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            style={{ display: "none" }}
+            onChange={handleAvatarUpload}
+          />
+
+          <button
+            type="button"
+            className="pill-btn btn-plum profile-action-btn"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            Upload Photo
+          </button>
+
+          <button
+            type="button"
+            className="pill-btn btn-gray profile-action-btn"
+            onClick={handleRemoveAvatar}
+          >
+            Remove Photo
+          </button>
         </div>
 
-        {/* 3-COLUMN ADMIN CARDS GRID */}
-        <div className="patterns-grid">
-          {products.map((item) => {
-            const stockCount = item.stock ?? 0;
-            const isOutOfStock = stockCount <= 0;
-            const isLowStock = !isOutOfStock && stockCount <= Number(lowStockThreshold);
-
-            return (
-              <div
-                className={`pattern-card ${isLowStock || isOutOfStock ? "card-low-stock-border" : ""}`}
-                key={item._id}
-              >
-                <div>
-                  <div className="pattern-img-frame">
-                    <img src={item.imageUrl} alt={item.name} />
-                  </div>
-
-                  <div className="product-title-stock-row">
-                    <h3>{item.name}</h3>
-                    <span className={`stock-badge ${isOutOfStock ? "out" : isLowStock ? "low" : ""}`}>
-                      {isOutOfStock
-                        ? "Out of Stock"
-                        : isLowStock
-                        ? `Low Stock: ${stockCount}`
-                        : `Stock: ${stockCount}`}
-                    </span>
-                  </div>
-
-                  <p className="pattern-desc">{item.description}</p>
-                </div>
-
-                <div>
-                  <div className="pattern-footer">
-                    <span className="pattern-price">₱{item.price}</span>
-
-                    <div className="card-actions">
-                      <button
-                        type="button"
-                        className="crud-btn"
-                        title="Decrease stock by 1"
-                        disabled={isOutOfStock}
-                        onClick={() => handleQuickStockChange(item, -1)}
-                      >
-                        -1
-                      </button>
-                      <button
-                        type="button"
-                        className="crud-btn"
-                        title="Restock by 1"
-                        onClick={() => handleQuickStockChange(item, 1)}
-                      >
-                        +1
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="crud-bar">
-                    <button className="crud-btn" onClick={() => openEditModal(item)}>
-                      Edit Details
-                    </button>
-                    <button className="crud-btn delete" onClick={() => handleDelete(item._id)}>
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </main>
-
-      {/* CREATE / EDIT PRODUCT MODAL */}
-      {showModal && (
-        <div className="modal-backdrop">
-          <div className="modal-card">
-            <h2 style={{ marginBottom: "1rem" }}>
-              {editingId ? "Edit Crochet Product" : "Add Crochet Product"}
+        {/* RIGHT: CROCHETER INFORMATION OR PURCHASES CARD */}
+        <div className="profile-card">
+          <div className="profile-card-header">
+            <h2>
+              {activeTab === "info" ? "Crocheter Information" : "My Purchases"}
             </h2>
-            <form onSubmit={handleSaveProduct}>
+
+            <button
+              type="button"
+              className="pill-btn btn-plum purchases-toggle-btn"
+              onClick={() =>
+                setActiveTab((prev) => (prev === "info" ? "purchases" : "info"))
+              }
+            >
+              {activeTab === "info" ? "Purchases" : "Back to Info"}
+            </button>
+          </div>
+
+          {activeTab === "info" ? (
+            <form onSubmit={handleSaveProfile}>
               <div className="form-group">
-                <label>Product Name</label>
+                <label>Display Name</label>
                 <input
-                  required
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="e.g., Handmade Crochet Beanie"
+                  type="text"
+                  placeholder="Enter display name..."
+                  value={form.displayName}
+                  onChange={(e) =>
+                    setForm({ ...form, displayName: e.target.value })
+                  }
                 />
               </div>
-              <div className="form-group">
-                <label>Description</label>
-                <textarea
-                  required
-                  rows="3"
-                  value={form.description}
-                  onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  placeholder="Describe the crochet product..."
-                />
-              </div>
+
               <div className="form-row-2col">
                 <div className="form-group">
-                  <label>Price (₱)</label>
+                  <label>Username *</label>
                   <input
+                    type="text"
                     required
-                    type="number"
-                    min="0"
-                    value={form.price}
-                    onChange={(e) => setForm({ ...form, price: e.target.value })}
-                    placeholder="300"
+                    value={form.username}
+                    onChange={(e) =>
+                      setForm({ ...form, username: e.target.value })
+                    }
                   />
                 </div>
+
                 <div className="form-group">
-                  <label>Stock Quantity</label>
+                  <label>Age</label>
                   <input
-                    required
                     type="number"
-                    min="0"
-                    value={form.stock}
-                    onChange={(e) => setForm({ ...form, stock: e.target.value })}
-                    placeholder="10"
+                    min="1"
+                    max="120"
+                    placeholder="Enter age..."
+                    value={form.age}
+                    onChange={(e) => setForm({ ...form, age: e.target.value })}
                   />
                 </div>
               </div>
+
               <div className="form-group">
-                <label>Image Path or URL</label>
+                <label>Email Address *</label>
                 <input
+                  type="email"
                   required
-                  value={form.imageUrl}
-                  onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
-                  placeholder="/images/shop_beanie.png"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
                 />
               </div>
-              <div style={{ display: "flex", gap: "0.8rem", justifyContent: "flex-end" }}>
+
+              <div className="form-group">
+                <label>Address</label>
+                <input
+                  type="text"
+                  placeholder="Enter delivery address..."
+                  value={form.address}
+                  onChange={(e) =>
+                    setForm({ ...form, address: e.target.value })
+                  }
+                />
+              </div>
+
+              <div className="form-group">
+                <label>Mobile Number</label>
+                <input
+                  type="tel"
+                  placeholder="09XX XXX XXXX"
+                  value={form.mobileNumber}
+                  onChange={(e) =>
+                    setForm({ ...form, mobileNumber: e.target.value })
+                  }
+                />
+              </div>
+
+              <div className="save-btn-wrap">
                 <button
-                  type="button"
-                  className="crud-btn"
-                  onClick={() => setShowModal(false)}
+                  type="submit"
+                  className="pill-btn btn-plum save-profile-btn"
                 >
-                  Cancel
-                </button>
-                <button type="submit" className="pill-btn btn-plum">
-                  Save Product
+                  Save
                 </button>
               </div>
+
+              <p className="required-note">* Required fields</p>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* CUSTOMER ORDERS MODAL */}
-      {showOrdersModal && (
-        <div className="modal-backdrop">
-          <div className="modal-card history-modal-card">
-            <div className="profile-card-header">
-              <h2>Customer Orders ({orders.length})</h2>
-              <button
-                type="button"
-                className="crud-btn"
-                onClick={() => setShowOrdersModal(false)}
-              >
-                Close
-              </button>
-            </div>
-
-            <div className="history-logs-list">
+          ) : (
+            <div className="purchases-list-wrap">
               {loadingOrders ? (
-                <p className="purchases-empty">Loading customer orders...</p>
+                <p className="purchases-empty">Loading your purchases...</p>
               ) : orders.length === 0 ? (
-                <p className="purchases-empty">No customer orders placed yet.</p>
-              ) : (
-                orders.map((order) => (
-                  <div key={order._id} className="purchase-order-card">
-                    <div className="purchase-order-top">
-                      <div>
-                        <span className="purchase-order-id">
-                          Order #{order._id.slice(-6).toUpperCase()}
-                        </span>
-                        <span className="purchase-order-date">
-                          Customer: <strong>{order.customerName || "Guest"}</strong>
-                          {order.email ? ` (${order.email})` : ""} •{" "}
-                          {order.createdAt
-                            ? new Date(order.createdAt).toLocaleString("en-PH", {
-                                month: "short",
-                                day: "numeric",
-                                year: "numeric",
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })
-                            : "Confirmed"}
-                        </span>
-                      </div>
-
-                      <button
-                        type="button"
-                        className="purchase-delete-btn"
-                        onClick={() => handleDeleteOrder(order._id)}
-                      >
-                        Delete
-                      </button>
-                    </div>
-
-                    <div className="purchase-payment-row">
-                      <span>Payment Method:</span>
-                      <strong>{order.paymentMethod || "Standard"}</strong>
-                    </div>
-
-                    <div className="purchase-items-list">
-                      {(order.items || []).map((item, idx) => (
-                        <div key={idx} className="purchase-item-row">
-                          <div className="purchase-item-info">
-                            {item.imageUrl && (
-                              <img
-                                src={item.imageUrl}
-                                alt={item.name}
-                                className="purchase-item-thumb"
-                              />
-                            )}
-                            <span>{item.name}</span>
-                          </div>
-                          <span>₱{item.price}</span>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="purchase-order-footer">
-                      <span>Total Paid:</span>
-                      <strong>
-                        ₱
-                        {order.totalAmount ??
-                          (order.items || []).reduce((sum, i) => sum + Number(i.price || 0), 0)}
-                      </strong>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ADMIN EDIT HISTORY MODAL */}
-      {showHistoryModal && (
-        <div className="modal-backdrop">
-          <div className="modal-card history-modal-card">
-            <div className="profile-card-header">
-              <h2>Inventory Edit History</h2>
-              <button
-                type="button"
-                className="crud-btn"
-                onClick={() => setShowHistoryModal(false)}
-              >
-                Close
-              </button>
-            </div>
-
-            <div className="history-logs-list">
-              {loadingHistory ? (
-                <p className="purchases-empty">Loading edit history...</p>
-              ) : historyLogs.length === 0 ? (
                 <p className="purchases-empty">
-                  No product edits recorded yet. Try adding, editing, or restocking a product!
+                  You haven&apos;t placed any orders yet. Visit the{" "}
+                  <Link to="/shop" style={{ color: "#723d4e", fontWeight: 700 }}>
+                    Shop
+                  </Link>{" "}
+                  to browse crochet products!
                 </p>
               ) : (
-                historyLogs.map((log) => (
-                  <div key={log._id} className="history-log-row">
-                    <div className="history-log-top">
-                      <span className={`history-action-badge ${log.action.toLowerCase()}`}>
-                        {log.action}
-                      </span>
-                      <strong>{log.productName}</strong>
-                      <span className="history-log-date">
-                        {new Date(log.createdAt).toLocaleString("en-PH", {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </span>
+                orders.map((order) => {
+                  const isEditing = editingOrderId === order._id;
+                  const displayItems = isEditing ? editItems : order.items || [];
+                  const displayTotal = displayItems.reduce(
+                    (sum, item) => sum + Number(item.price || 0),
+                    0
+                  );
+
+                  return (
+                    <div key={order._id} className="purchase-order-card">
+                      <div className="purchase-order-top">
+                        <div>
+                          <span className="purchase-order-id">
+                            Order #{order._id.slice(-6).toUpperCase()}
+                          </span>
+                          <span className="purchase-order-date">
+                            {order.createdAt
+                              ? new Date(order.createdAt).toLocaleDateString("en-PH", {
+                                  month: "short",
+                                  day: "numeric",
+                                  year: "numeric",
+                                })
+                              : "Confirmed"}
+                          </span>
+                        </div>
+
+                        <div style={{ display: "flex", gap: "0.45rem" }}>
+                          {isEditing ? (
+                            <>
+                              <button
+                                type="button"
+                                className="purchase-edit-btn"
+                                onClick={() => saveEditedOrder(order._id)}
+                              >
+                                Save
+                              </button>
+                              <button
+                                type="button"
+                                className="purchase-cancel-btn"
+                                onClick={cancelEditingOrder}
+                              >
+                                Cancel
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                className="purchase-edit-btn"
+                                onClick={() => startEditingOrder(order)}
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                className="purchase-delete-btn"
+                                onClick={() => handleDeleteOrder(order._id)}
+                              >
+                                Delete
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="purchase-payment-row">
+                        <span>Payment Method:</span>
+                        {isEditing ? (
+                          <select
+                            className="purchase-payment-select"
+                            value={editPaymentMethod}
+                            onChange={(e) => setEditPaymentMethod(e.target.value)}
+                          >
+                            <option value="GCash">GCash</option>
+                            <option value="Maya">Maya</option>
+                            <option value="Credit/Debit Card">Credit/Debit Card</option>
+                            <option value="Cash on Delivery">Cash on Delivery</option>
+                          </select>
+                        ) : (
+                          <strong>{order.paymentMethod || "Standard"}</strong>
+                        )}
+                      </div>
+
+                      <div className="purchase-items-list">
+                        {displayItems.map((item, idx) => (
+                          <div key={idx} className="purchase-item-row">
+                            <div className="purchase-item-info">
+                              {item.imageUrl && (
+                                <img
+                                  src={item.imageUrl}
+                                  alt={item.name}
+                                  className="purchase-item-thumb"
+                                />
+                              )}
+                              <span>{item.name}</span>
+                            </div>
+
+                            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                              <span>₱{item.price}</span>
+                              {isEditing && (
+                                <button
+                                  type="button"
+                                  className="purchase-remove-item-btn"
+                                  title="Remove item"
+                                  onClick={() => removeEditItem(idx)}
+                                >
+                                  ×
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="purchase-order-footer">
+                        <span>Total:</span>
+                        <strong>₱{isEditing ? displayTotal : order.totalAmount ?? displayTotal}</strong>
+                      </div>
                     </div>
-                    <p className="history-log-details">{log.details}</p>
-                    <span className="history-log-admin">By: {log.adminName}</span>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
-          </div>
+          )}
         </div>
-      )}
+      </main>
     </div>
   );
 }
