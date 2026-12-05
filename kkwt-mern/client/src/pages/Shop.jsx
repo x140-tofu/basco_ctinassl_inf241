@@ -76,9 +76,7 @@ export default function Shop({ user, cart, setCart }) {
 
         <nav className="nav-links">
           <NavLink to="/" end>Home</NavLink>
-          <a href="#about">About</a>
           <NavLink to="/shop">Shop</NavLink>
-          <a href="#blog">Blog</a>
 
           {isAdmin && (
             <Link to="/shop/admin" className="crud-btn">

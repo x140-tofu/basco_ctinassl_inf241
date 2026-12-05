@@ -3,11 +3,23 @@ import { NavLink, Link } from "react-router-dom";
 import axios from "axios";
 
 const API_URL = "http://localhost:5000/api/products";
+const ORDERS_URL = "http://localhost:5000/api/orders";
 
 export default function AdminShop({ user }) {
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState("");
+  const [lowStockThreshold, setLowStockThreshold] = useState(3);
+
   const [showModal, setShowModal] = useState(false);
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [showOrdersModal, setShowOrdersModal] = useState(false);
+
+  const [historyLogs, setHistoryLogs] = useState([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+
+  const [orders, setOrders] = useState([]);
+  const [loadingOrders, setLoadingOrders] = useState(false);
+
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState({
     name: "",
@@ -16,6 +28,8 @@ export default function AdminShop({ user }) {
     stock: 10,
     imageUrl: "",
   });
+
+  const adminName = user?.displayName || user?.username || "Admin";
 
   const fetchProducts = async (query = "") => {
     try {
@@ -26,9 +40,62 @@ export default function AdminShop({ user }) {
     }
   };
 
+  const fetchHistory = async () => {
+    setLoadingHistory(true);
+    try {
+      const res = await axios.get(`${API_URL}/history`);
+      setHistoryLogs(res.data);
+    } catch (err) {
+      console.error("Error fetching edit history:", err);
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
+
+  const fetchOrders = async () => {
+    setLoadingOrders(true);
+    try {
+      const res = await axios.get(ORDERS_URL);
+      setOrders(Array.isArray(res.data) ? res.data : []);
+    } catch (err) {
+      console.error("Error fetching customer orders:", err);
+    } finally {
+      setLoadingOrders(false);
+    }
+  };
+
   useEffect(() => {
     fetchProducts(search);
   }, [search]);
+
+  useEffect(() => {
+    fetchOrders();
+  }, []);
+
+  // Identify products at or below the low-stock threshold
+  const lowStockProducts = products.filter(
+    (p) => (p.stock ?? 0) <= Number(lowStockThreshold)
+  );
+
+  const handleOpenHistory = () => {
+    setShowHistoryModal(true);
+    fetchHistory();
+  };
+
+  const handleOpenOrders = () => {
+    setShowOrdersModal(true);
+    fetchOrders();
+  };
+
+  const handleDeleteOrder = async (orderId) => {
+    if (!window.confirm("Remove this customer order record?")) return;
+    try {
+      await axios.delete(`${ORDERS_URL}/${orderId}`);
+      setOrders((prev) => prev.filter((o) => o._id !== orderId));
+    } catch (err) {
+      alert("Failed to delete order.");
+    }
+  };
 
   const openCreateModal = () => {
     setEditingId(null);
@@ -60,6 +127,7 @@ export default function AdminShop({ user }) {
       ...form,
       price: Number(form.price),
       stock: Number(form.stock),
+      adminName,
     };
 
     try {
@@ -84,6 +152,7 @@ export default function AdminShop({ user }) {
         price: product.price,
         stock: nextStock,
         imageUrl: product.imageUrl,
+        adminName,
       });
       fetchProducts(search);
     } catch (err) {
@@ -94,7 +163,7 @@ export default function AdminShop({ user }) {
   const handleDelete = async (id) => {
     if (!window.confirm("Delete this crochet product from inventory?")) return;
     try {
-      await axios.delete(`${API_URL}/${id}`);
+      await axios.delete(`${API_URL}/${id}?adminName=${encodeURIComponent(adminName)}`);
       fetchProducts(search);
     } catch (err) {
       alert("Failed to delete product.");
@@ -144,14 +213,57 @@ export default function AdminShop({ user }) {
 
       {/* MAIN CONTENT */}
       <main className="shop-container">
-        <div className="shop-header-row">
-          <h1 className="shop-title">Manage Crochet Products &amp; Stocks</h1>
+        <div className="shop-header-row admin-header-row">
+          <h1 className="shop-title admin-shop-title">
+            Manage Crochet Products &amp; Stocks
+          </h1>
 
-          <div className="shop-header-actions">
+          <div className="shop-header-actions admin-header-actions">
+            <button className="crud-add-btn orders-nav-btn" onClick={handleOpenOrders}>
+              <span>Orders</span>
+              {orders.length > 0 && (
+                <span className="orders-count-pill">{orders.length}</span>
+              )}
+            </button>
+            <button className="crud-add-btn" onClick={handleOpenHistory}>
+              History
+            </button>
             <button className="crud-add-btn" onClick={openCreateModal}>
               + Add Product
             </button>
           </div>
+        </div>
+
+        {/* LOW-STOCK ALERT BANNER */}
+        <div className={`low-stock-banner ${lowStockProducts.length > 0 ? "has-alerts" : ""}`}>
+          <div className="low-stock-banner-left">
+            {lowStockProducts.length > 0 ? (
+              <>
+                <span className="low-stock-icon">⚠️</span>
+                <div>
+                  <strong>Low Stock Alert ({lowStockProducts.length}): </strong>
+                  <span>
+                    {lowStockProducts
+                      .map((p) => `${p.name} (${p.stock ?? 0} left)`)
+                      .join(", ")}
+                  </span>
+                </div>
+              </>
+            ) : (
+              <span>All crochet products are above the low-stock threshold.</span>
+            )}
+          </div>
+
+          <label className="threshold-control">
+            <span>Alert Threshold:</span>
+            <input
+              type="number"
+              min="0"
+              max="99"
+              value={lowStockThreshold}
+              onChange={(e) => setLowStockThreshold(Math.max(0, Number(e.target.value)))}
+            />
+          </label>
         </div>
 
         {/* 3-COLUMN ADMIN CARDS GRID */}
@@ -159,9 +271,13 @@ export default function AdminShop({ user }) {
           {products.map((item) => {
             const stockCount = item.stock ?? 0;
             const isOutOfStock = stockCount <= 0;
+            const isLowStock = !isOutOfStock && stockCount <= Number(lowStockThreshold);
 
             return (
-              <div className="pattern-card" key={item._id}>
+              <div
+                className={`pattern-card ${isLowStock || isOutOfStock ? "card-low-stock-border" : ""}`}
+                key={item._id}
+              >
                 <div>
                   <div className="pattern-img-frame">
                     <img src={item.imageUrl} alt={item.name} />
@@ -169,8 +285,12 @@ export default function AdminShop({ user }) {
 
                   <div className="product-title-stock-row">
                     <h3>{item.name}</h3>
-                    <span className={`stock-badge ${isOutOfStock ? "out" : stockCount <= 3 ? "low" : ""}`}>
-                      {isOutOfStock ? "Out of Stock" : `Stock: ${stockCount}`}
+                    <span className={`stock-badge ${isOutOfStock ? "out" : isLowStock ? "low" : ""}`}>
+                      {isOutOfStock
+                        ? "Out of Stock"
+                        : isLowStock
+                        ? `Low Stock: ${stockCount}`
+                        : `Stock: ${stockCount}`}
                     </span>
                   </div>
 
@@ -181,7 +301,6 @@ export default function AdminShop({ user }) {
                   <div className="pattern-footer">
                     <span className="pattern-price">₱{item.price}</span>
 
-                    {/* QUICK STOCK CONTROLS */}
                     <div className="card-actions">
                       <button
                         type="button"
@@ -203,7 +322,6 @@ export default function AdminShop({ user }) {
                     </div>
                   </div>
 
-                  {/* EDIT / DELETE CONTROLS */}
                   <div className="crud-bar">
                     <button className="crud-btn" onClick={() => openEditModal(item)}>
                       Edit Details
@@ -292,6 +410,147 @@ export default function AdminShop({ user }) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* CUSTOMER ORDERS MODAL */}
+      {showOrdersModal && (
+        <div className="modal-backdrop">
+          <div className="modal-card history-modal-card">
+            <div className="profile-card-header">
+              <h2>Customer Orders ({orders.length})</h2>
+              <button
+                type="button"
+                className="crud-btn"
+                onClick={() => setShowOrdersModal(false)}
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="history-logs-list">
+              {loadingOrders ? (
+                <p className="purchases-empty">Loading customer orders...</p>
+              ) : orders.length === 0 ? (
+                <p className="purchases-empty">No customer orders placed yet.</p>
+              ) : (
+                orders.map((order) => (
+                  <div key={order._id} className="purchase-order-card">
+                    <div className="purchase-order-top">
+                      <div>
+                        <span className="purchase-order-id">
+                          Order #{order._id.slice(-6).toUpperCase()}
+                        </span>
+                        <span className="purchase-order-date">
+                          Customer: <strong>{order.customerName || "Guest"}</strong>
+                          {order.email ? ` (${order.email})` : ""} •{" "}
+                          {order.createdAt
+                            ? new Date(order.createdAt).toLocaleString("en-PH", {
+                                month: "short",
+                                day: "numeric",
+                                year: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })
+                            : "Confirmed"}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="purchase-delete-btn"
+                        onClick={() => handleDeleteOrder(order._id)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+
+                    <div className="purchase-payment-row">
+                      <span>Payment Method:</span>
+                      <strong>{order.paymentMethod || "Standard"}</strong>
+                    </div>
+
+                    <div className="purchase-items-list">
+                      {(order.items || []).map((item, idx) => (
+                        <div key={idx} className="purchase-item-row">
+                          <div className="purchase-item-info">
+                            {item.imageUrl && (
+                              <img
+                                src={item.imageUrl}
+                                alt={item.name}
+                                className="purchase-item-thumb"
+                              />
+                            )}
+                            <span>{item.name}</span>
+                          </div>
+                          <span>₱{item.price}</span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="purchase-order-footer">
+                      <span>Total Paid:</span>
+                      <strong>
+                        ₱
+                        {order.totalAmount ??
+                          (order.items || []).reduce((sum, i) => sum + Number(i.price || 0), 0)}
+                      </strong>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ADMIN EDIT HISTORY MODAL */}
+      {showHistoryModal && (
+        <div className="modal-backdrop">
+          <div className="modal-card history-modal-card">
+            <div className="profile-card-header">
+              <h2>Inventory Edit History</h2>
+              <button
+                type="button"
+                className="crud-btn"
+                onClick={() => setShowHistoryModal(false)}
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="history-logs-list">
+              {loadingHistory ? (
+                <p className="purchases-empty">Loading edit history...</p>
+              ) : historyLogs.length === 0 ? (
+                <p className="purchases-empty">
+                  No product edits recorded yet. Try adding, editing, or restocking a product!
+                </p>
+              ) : (
+                historyLogs.map((log) => (
+                  <div key={log._id} className="history-log-row">
+                    <div className="history-log-top">
+                      <span className={`history-action-badge ${log.action.toLowerCase()}`}>
+                        {log.action}
+                      </span>
+                      <strong>{log.productName}</strong>
+                      <span className="history-log-date">
+                        {new Date(log.createdAt).toLocaleString("en-PH", {
+                          month: "short",
+                          day: "numeric",
+                          year: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                    </div>
+                    <p className="history-log-details">{log.details}</p>
+                    <span className="history-log-admin">By: {log.adminName}</span>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         </div>
       )}

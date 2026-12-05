@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { NavLink, Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 
@@ -15,19 +15,28 @@ export default function Cart({ user, setUser, cart, setCart }) {
     accountName: "",
     mobileNumber: "",
   });
+  const [codForm, setCodForm] = useState({
+    recipientName: user?.displayName || user?.username || "",
+    mobileNumber: user?.mobileNumber || "",
+    deliveryAddress: user?.address || "",
+  });
   const navigate = useNavigate();
+
+  // Auto-fill COD fields whenever user profile data is available
+  useEffect(() => {
+    if (user) {
+      setCodForm((prev) => ({
+        recipientName: prev.recipientName || user.displayName || user.username || "",
+        mobileNumber: prev.mobileNumber || user.mobileNumber || "",
+        deliveryAddress: prev.deliveryAddress || user.address || "",
+      }));
+    }
+  }, [user]);
 
   const totalAmount = cart.reduce((sum, item) => sum + Number(item.price || 0), 0);
 
   const handleRemoveItem = (indexToRemove) => {
     setCart((prev) => prev.filter((_, idx) => idx !== indexToRemove));
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem("kkwt_user");
-    localStorage.removeItem("kkwt_token");
-    setUser(null);
-    navigate("/login");
   };
 
   const handleCheckout = async (e) => {
@@ -37,25 +46,40 @@ export default function Cart({ user, setUser, cart, setCart }) {
       return;
     }
 
+    const resolvedPaymentMethod =
+      paymentMethod === "card"
+        ? "Credit/Debit Card"
+        : paymentMethod === "ewallet"
+        ? ewalletForm.provider
+        : "Cash on Delivery";
+
     try {
       await axios.post("http://localhost:5000/api/orders", {
         userId: user?._id || user?.id || null,
-        customerName: user?.username || cardForm.name || ewalletForm.accountName || "Guest",
+        customerName:
+          user?.username ||
+          (paymentMethod === "cod"
+            ? codForm.recipientName
+            : paymentMethod === "card"
+            ? cardForm.name
+            : ewalletForm.accountName) ||
+          "Guest",
         email: user?.email || "",
         items: cart.map((item) => ({
+          productId: item.productId || item.patternId || item._id || null,
           name: item.name,
           price: item.price,
           imageUrl: item.imageUrl,
         })),
         totalAmount,
-        paymentMethod: paymentMethod === "card" ? "Credit/Debit Card" : ewalletForm.provider,
+        paymentMethod: resolvedPaymentMethod,
       });
 
-      alert(`Order totaling ₱${totalAmount} saved! Check your 'Profile' page for order history.`);
+      alert(`Order totaling ₱${totalAmount} (${resolvedPaymentMethod}) saved! Check your 'Profile' page for order history.`);
       setCart([]);
       navigate("/shop");
     } catch (err) {
-      alert("Failed to save order. Check if backend server is running.");
+      alert(err.response?.data?.message || "Failed to save order. Check if backend server is running.");
     }
   };
 
@@ -97,23 +121,23 @@ export default function Cart({ user, setUser, cart, setCart }) {
           <div className="cart-items-section">
             <div className="cart-table-header">
               <span></span>
-              <span>Pattern</span>
+              <span>Product</span>
               <span>Total Price</span>
             </div>
 
             <div className="cart-items-list">
               {cart.length === 0 ? (
                 <p className="cart-empty-msg">
-                  Your cart is currently empty. Click <strong>ORDER MORE</strong> to browse crochet patterns!
+                  Your cart is currently empty. Click <strong>ORDER MORE</strong> to browse crochet products!
                 </p>
               ) : (
                 cart.map((item, index) => (
-                  <div className="cart-item-row" key={`${item._id || item.name}-${index}`}>
+                  <div className="cart-item-row" key={`${item.productId || item._id || item.name}-${index}`}>
                     <button
                       type="button"
                       className="cart-trash-btn"
                       onClick={() => handleRemoveItem(index)}
-                      title="Remove pattern"
+                      title="Remove product"
                     >
                       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#e05252" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <polyline points="3 6 5 6 21 6" />
@@ -128,7 +152,7 @@ export default function Cart({ user, setUser, cart, setCart }) {
                       <img src={item.imageUrl} alt={item.name} className="cart-thumb" />
                       <div>
                         <h4>{item.name}</h4>
-                        <span>Pattern</span>
+                        <span>Product</span>
                       </div>
                     </div>
 
@@ -187,6 +211,21 @@ export default function Cart({ user, setUser, cart, setCart }) {
                   </svg>
                   <span className="payment-option-text">Credit/Debit Card</span>
                 </label>
+
+                {/* Cash on Delivery Option */}
+                <label className="payment-radio-row">
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    checked={paymentMethod === "cod"}
+                    onChange={() => setPaymentMethod("cod")}
+                  />
+                  <span className="custom-radio" />
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="#723d4e">
+                    <path d="M3 6h18v12H3V6zm2 2v8h14V8H5zm7 1.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z" />
+                  </svg>
+                  <span className="payment-option-text">Cash on Delivery</span>
+                </label>
               </div>
 
               {paymentMethod === "card" ? (
@@ -238,7 +277,7 @@ export default function Cart({ user, setUser, cart, setCart }) {
                     </div>
                   </div>
                 </>
-              ) : (
+              ) : paymentMethod === "ewallet" ? (
                 <>
                   <div className="payment-field">
                     <label>E-Wallet Provider</label>
@@ -275,6 +314,47 @@ export default function Cart({ user, setUser, cart, setCart }) {
                       value={ewalletForm.mobileNumber}
                       onChange={(e) =>
                         setEwalletForm({ ...ewalletForm, mobileNumber: e.target.value })
+                      }
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="payment-field">
+                    <label>Recipient Name</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Enter Recipient Name..."
+                      value={codForm.recipientName}
+                      onChange={(e) =>
+                        setCodForm({ ...codForm, recipientName: e.target.value })
+                      }
+                    />
+                  </div>
+
+                  <div className="payment-field">
+                    <label>Mobile Number</label>
+                    <input
+                      type="tel"
+                      required
+                      placeholder="09XX XXX XXXX"
+                      value={codForm.mobileNumber}
+                      onChange={(e) =>
+                        setCodForm({ ...codForm, mobileNumber: e.target.value })
+                      }
+                    />
+                  </div>
+
+                  <div className="payment-field">
+                    <label>Delivery Address</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Enter Complete Delivery Address..."
+                      value={codForm.deliveryAddress}
+                      onChange={(e) =>
+                        setCodForm({ ...codForm, deliveryAddress: e.target.value })
                       }
                     />
                   </div>

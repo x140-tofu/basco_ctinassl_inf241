@@ -1333,3 +1333,217 @@ h1, h2, .serif-title {
   cursor: pointer;
   line-height: 1;
 }
+
+/* ================= PRODUCT STOCK BADGES ================= */
+.product-title-stock-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+
+.product-title-stock-row h3 {
+  margin-bottom: 0;
+}
+
+.stock-badge {
+  background: #f3e6ea;
+  color: var(--plum);
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.stock-badge.low {
+  background: #fff3cd;
+  color: #856404;
+}
+
+.stock-badge.out {
+  background: #f8e1e5;
+  color: #b93848;
+}
+
+.cart-plus-btn:disabled,
+.crud-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* ================= ADMIN EDIT HISTORY MODAL ================= */
+.history-modal-card {
+  max-width: 580px;
+}
+
+.history-logs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-height: 400px;
+  overflow-y: auto;
+  padding-right: 0.3rem;
+}
+
+.history-log-row {
+  background: #fdf9fa;
+  border: 1.5px solid #eadce0;
+  border-radius: 18px;
+  padding: 0.85rem 1.1rem;
+}
+
+.history-log-top {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.35rem;
+}
+
+.history-action-badge {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  letter-spacing: 0.5px;
+}
+
+.history-action-badge.created {
+  background: #e1f3e8;
+  color: #1f6e43;
+}
+
+.history-action-badge.updated {
+  background: #f3e6ea;
+  color: var(--plum);
+}
+
+.history-action-badge.restocked {
+  background: #fff3cd;
+  color: #856404;
+}
+
+.history-action-badge.deleted {
+  background: #f8e1e5;
+  color: #b93848;
+}
+
+.history-log-date {
+  margin-left: auto;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.history-log-details {
+  font-size: 0.86rem;
+  color: #5b313f;
+  margin-bottom: 0.25rem;
+}
+
+.history-log-admin {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+/* ================= LOW STOCK ALERT BANNER ================= */
+.low-stock-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  background: #f3ecee;
+  border: 1.5px solid #dfd0d5;
+  color: var(--plum);
+  border-radius: 20px;
+  padding: 0.85rem 1.35rem;
+  margin-bottom: 1.8rem;
+  font-size: 0.9rem;
+}
+
+.low-stock-banner.has-alerts {
+  background: #fff8e6;
+  border-color: #f0c36d;
+  color: #7a5200;
+}
+
+.low-stock-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.low-stock-icon {
+  font-size: 1.2rem;
+}
+
+.threshold-control {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 700;
+  font-size: 0.84rem;
+}
+
+.threshold-control input {
+  width: 60px;
+  padding: 0.3rem 0.6rem;
+  border-radius: 999px;
+  border: 1.5px solid #d5c5ca;
+  font-family: inherit;
+  font-weight: 700;
+  text-align: center;
+  color: var(--plum);
+  background: #ffffff;
+  outline: none;
+}
+
+.card-low-stock-border {
+  border: 1.5px solid #f0c36d;
+}
+
+/* ================= ADMIN HEADER & ORDER COUNT BADGE ================= */
+.admin-header-row {
+  gap: 1.5rem;
+}
+
+.admin-shop-title {
+  font-size: clamp(2.1rem, 3vw, 2.75rem);
+  white-space: nowrap;
+}
+
+.admin-header-actions {
+  gap: 0.65rem;
+  flex-shrink: 0;
+}
+
+.admin-header-actions .crud-add-btn {
+  white-space: nowrap;
+  padding: 0.45rem 0.95rem;
+}
+
+.orders-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.orders-count-pill {
+  background: var(--plum);
+  color: var(--white);
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 0.1rem 0.48rem;
+  border-radius: 999px;
+  line-height: 1.3;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.orders-nav-btn:hover .orders-count-pill {
+  background: var(--white);
+  color: var(--plum);
+}

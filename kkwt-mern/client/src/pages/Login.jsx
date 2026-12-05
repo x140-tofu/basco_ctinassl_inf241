@@ -12,10 +12,20 @@ export default function Login({ setUser }) {
     setError("");
     try {
       const res = await axios.post("http://localhost:5000/api/auth/login", form);
+      const loggedInUser = res.data.user;
+
       localStorage.setItem("kkwt_token", res.data.token);
-      localStorage.setItem("kkwt_user", JSON.stringify(res.data.user));
-      setUser(res.data.user);
-      navigate("/shop");
+      localStorage.setItem("kkwt_user", JSON.stringify(loggedInUser));
+      setUser(loggedInUser);
+
+      if (
+        loggedInUser?.role === "admin" ||
+        loggedInUser?.username?.toLowerCase() === "admin"
+      ) {
+        navigate("/shop/admin");
+      } else {
+        navigate("/shop");
+      }
     } catch (err) {
       setError(err.response?.data?.message || "Invalid credentials. Please try again.");
     }

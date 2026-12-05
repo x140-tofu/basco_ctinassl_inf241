@@ -29,9 +29,7 @@ export default function Navbar({ variant = "light", user, setUser, cartCount = 0
 
       <nav className="nav-links">
         <NavLink to="/" end>Home</NavLink>
-        <a href="#about">About</a>
         <NavLink to="/shop">Shop{cartCount > 0 ? ` (${cartCount})` : ""}</NavLink>
-        <a href="#blog">Blog</a>
 
         {user ? (
           <Link to="/profile" className={`pill-btn ${isPlum ? "btn-white" : "btn-plum"}`}>
