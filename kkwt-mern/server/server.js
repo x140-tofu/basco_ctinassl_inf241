@@ -3,8 +3,8 @@ import mongoose from "mongoose";
 import cors from "cors";
 import dotenv from "dotenv";
 import authRoutes from "./routes/authRoutes.js";
-import patternRoutes from "./routes/patternRoutes.js";
-import Pattern from "./models/Pattern.js";
+import productRoutes from "./routes/productRoutes.js";
+import Product from "./models/Product.js";
 import Order from "./models/Order.js";
 import Cart from "./models/Cart.js";
 import User from "./models/User.js";
@@ -13,15 +13,49 @@ dotenv.config();
 const app = express();
 
 app.use(cors());
-app.use(express.json({limit: "5mb" }));
+app.use(express.json({ limit: "5mb" }));
 
 app.use("/api/auth", authRoutes);
-app.use("/api/patterns", patternRoutes);
+app.use("/api/products", productRoutes);
 
-// Save a checked-out cart
+// Save a checked-out cart & deduct product stock
 app.post("/api/orders", async (req, res) => {
   try {
-    const newOrder = await Order.create(req.body);
+    const { userId, customerName, email, items, totalAmount, paymentMethod } = req.body;
+
+    // Tally quantity per productId in the cart
+    const qtyMap = {};
+    for (const item of items || []) {
+      const pid = item.productId || item.patternId || item._id;
+      if (pid) {
+        qtyMap[pid] = (qtyMap[pid] || 0) + (item.quantity || 1);
+      }
+    }
+
+    // Verify enough stock exists before creating order
+    for (const [pid, qty] of Object.entries(qtyMap)) {
+      const product = await Product.findById(pid);
+      if (product && product.stock < qty) {
+        return res.status(400).json({
+          message: `Insufficient stock for "${product.name}". Only ${product.stock} left.`,
+        });
+      }
+    }
+
+    // Deduct purchased quantities from MongoDB stock
+    for (const [pid, qty] of Object.entries(qtyMap)) {
+      await Product.findByIdAndUpdate(pid, { $inc: { stock: -qty } });
+    }
+
+    const newOrder = await Order.create({
+      userId,
+      customerName,
+      email,
+      items,
+      totalAmount,
+      paymentMethod,
+    });
+
     res.status(201).json(newOrder);
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -38,22 +72,11 @@ app.get("/api/orders", async (req, res) => {
   }
 });
 
-app.delete("/api/orders/:id", async (req, res) => {
-  try {
-    const deleted = await Order.findByIdAndDelete(req.params.id);
-    if (!deleted) return res.status(404).json({ message: "Order not found" });
-    res.json({ message: "Order deleted successfully", deleted });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
 // Update an existing order by ID (e.g., payment method or updated items/total)
 app.put("/api/orders/:id", async (req, res) => {
   try {
     const { items, paymentMethod, customerName } = req.body;
 
-    // Recalculate totalAmount automatically if items array was updated
     const updatedFields = {};
     if (paymentMethod !== undefined) updatedFields.paymentMethod = paymentMethod;
     if (customerName !== undefined) updatedFields.customerName = customerName;
@@ -76,6 +99,17 @@ app.put("/api/orders/:id", async (req, res) => {
     }
 
     res.json(updatedOrder);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete an order by ID
+app.delete("/api/orders/:id", async (req, res) => {
+  try {
+    const deleted = await Order.findByIdAndDelete(req.params.id);
+    if (!deleted) return res.status(404).json({ message: "Order not found" });
+    res.json({ message: "Order deleted successfully", deleted });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -162,25 +196,15 @@ app.put("/api/users/:id", async (req, res) => {
   }
 });
 
-// Delete an order by ID
-app.delete("/api/orders/:id", async (req, res) => {
-  try {
-    const deleted = await Order.findByIdAndDelete(req.params.id);
-    if (!deleted) return res.status(404).json({ message: "Order not found" });
-    res.json({ message: "Order deleted successfully", deleted });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-const seedDefaultPatterns = async () => {
-  const count = await Pattern.countDocuments();
+const seedDefaultProducts = async () => {
+  const count = await Product.countDocuments();
   if (count === 0) {
-    await Pattern.insertMany([
+    await Product.insertMany([
       {
         name: "Beanie",
         description: "a soft, close-fitting, brimless cap designed to sit snugly over the crown of the head.",
         price: 300,
+        stock: 15,
         category: "beanie",
         imageUrl: "/images/shop_beanie.png",
       },
@@ -188,6 +212,7 @@ const seedDefaultPatterns = async () => {
         name: "Lavender",
         description: "a charming, handmade lavender bouquet crafted around a green-wrapped stem.",
         price: 350,
+        stock: 10,
         category: "flowers",
         imageUrl: "/images/shop_flower.png",
       },
@@ -195,11 +220,12 @@ const seedDefaultPatterns = async () => {
         name: "Hair Clip",
         description: "handmade with soft cotton yarn, this charming crochet flower hair clip adds a sweet, vintage touch to any hairstyle.",
         price: 250,
+        stock: 20,
         category: "accessories",
         imageUrl: "/images/shop_clip.png",
       },
     ]);
-    console.log("Seeded default KKWT crochet patterns!");
+    console.log("Seeded default KKWT crochet products!");
   }
 };
 
@@ -209,7 +235,7 @@ mongoose
   .connect(process.env.MONGO_URI)
   .then(async () => {
     console.log("Connected to MongoDB");
-    await seedDefaultPatterns();
+    await seedDefaultProducts();
     app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
   })
   .catch((err) => console.error("MongoDB connection error:", err));

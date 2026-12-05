@@ -2,85 +2,52 @@ import { useEffect, useState } from "react";
 import { NavLink, Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 
-const API_URL = "http://localhost:5000/api/patterns";
+const API_URL = "http://localhost:5000/api/products";
 
-export default function Shop({ user, setUser, cart, setCart, isAdminMode = false }) {
-  const [patterns, setPatterns] = useState([]);
+export default function Shop({ user, cart, setCart }) {
+  const [products, setProducts] = useState([]);
   const [search, setSearch] = useState("");
-  const [showModal, setShowModal] = useState(false);
-  const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState({
-    name: "",
-    description: "",
-    price: "",
-    imageUrl: "",
-  });
   const navigate = useNavigate();
 
-  // Show CRUD controls if on /admin route OR logged in as "admin"
-  const canManage = isAdminMode || user?.username?.toLowerCase() === "admin";
+  const isAdmin = user?.username?.toLowerCase() === "admin";
 
-  const fetchPatterns = async (query = "") => {
-    const res = await axios.get(`${API_URL}?search=${encodeURIComponent(query)}`);
-    setPatterns(res.data);
+  const fetchProducts = async (query = "") => {
+    try {
+      const res = await axios.get(`${API_URL}?search=${encodeURIComponent(query)}`);
+      setProducts(res.data);
+    } catch (err) {
+      console.error("Error fetching products:", err);
+    }
   };
 
   useEffect(() => {
-    fetchPatterns(search);
+    fetchProducts(search);
   }, [search]);
 
-  const handleLogout = () => {
-    localStorage.removeItem("kkwt_user");
-    localStorage.removeItem("kkwt_token");
-    localStorage.removeItem("kkwt_cart");
-    setUser(null);
-    navigate("/login");
-  };
+  const handleAddToCart = (product) => {
+    const availableStock = product.stock ?? 0;
+    const inCartCount = cart.filter(
+      (c) => (c.productId || c.patternId) === product._id
+    ).length;
 
-  const openCreateModal = () => {
-    setEditingId(null);
-    setForm({ name: "", description: "", price: "", imageUrl: "/images/shop_beanie.png" });
-    setShowModal(true);
-  };
-
-  const openEditModal = (pattern) => {
-    setEditingId(pattern._id);
-    setForm({
-      name: pattern.name,
-      description: pattern.description,
-      price: pattern.price,
-      imageUrl: pattern.imageUrl,
-    });
-    setShowModal(true);
-  };
-
-  const handleSavePattern = async (e) => {
-    e.preventDefault();
-    const payload = { ...form, price: Number(form.price) };
-    if (editingId) {
-      await axios.put(`${API_URL}/${editingId}`, payload);
-    } else {
-      await axios.post(API_URL, payload);
+    if (availableStock <= 0) {
+      alert(`"${product.name}" is currently out of stock.`);
+      return;
     }
-    setShowModal(false);
-    fetchPatterns(search);
-  };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm("Delete this crochet pattern?")) return;
-    await axios.delete(`${API_URL}/${id}`);
-    fetchPatterns(search);
-  };
+    if (inCartCount >= availableStock) {
+      alert(`You already have all ${availableStock} available "${product.name}" item(s) in your cart.`);
+      return;
+    }
 
-  const handleAddToCart = (pattern) => {
     const cartItem = {
-      patternId: pattern._id,
-      name: pattern.name,
-      price: pattern.price,
-      imageUrl: pattern.imageUrl,
+      productId: product._id,
+      name: product.name,
+      price: product.price,
+      imageUrl: product.imageUrl,
     };
     setCart((prev) => [...prev, cartItem]);
-    alert(`Added "${pattern.name}" to your cart!`);
+    alert(`Added "${product.name}" to your cart!`);
   };
 
   return (
@@ -96,7 +63,7 @@ export default function Shop({ user, setUser, cart, setCart, isAdminMode = false
           <div className="search-box">
             <input
               type="text"
-              placeholder="Search pattern..."
+              placeholder="Search product..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -113,6 +80,12 @@ export default function Shop({ user, setUser, cart, setCart, isAdminMode = false
           <NavLink to="/shop">Shop</NavLink>
           <a href="#blog">Blog</a>
 
+          {isAdmin && (
+            <Link to="/shop/admin" className="crud-btn">
+              Admin Panel
+            </Link>
+          )}
+
           {user ? (
             <Link to="/profile" className="pill-btn btn-plum">
               {user.displayName || user.username}
@@ -128,17 +101,9 @@ export default function Shop({ user, setUser, cart, setCart, isAdminMode = false
       {/* MAIN CONTENT */}
       <main className="shop-container">
         <div className="shop-header-row">
-          <h1 className="shop-title">
-            {canManage ? "Manage Crochet Patterns (Admin)" : "Crochet Patterns"}
-          </h1>
+          <h1 className="shop-title">Crochet Products</h1>
 
           <div className="shop-header-actions">
-            {canManage && (
-              <button className="crud-add-btn" onClick={openCreateModal}>
-                + Add Pattern
-              </button>
-            )}
-
             <button
               className="cart-header-btn"
               title="View Cart"
@@ -154,23 +119,34 @@ export default function Shop({ user, setUser, cart, setCart, isAdminMode = false
 
         {/* 3-COLUMN CARDS GRID */}
         <div className="patterns-grid">
-          {patterns.map((item) => (
-            <div className="pattern-card" key={item._id}>
-              <div>
-                <div className="pattern-img-frame">
-                  <img src={item.imageUrl} alt={item.name} />
-                </div>
-                <h3>{item.name}</h3>
-                <p className="pattern-desc">{item.description}</p>
-              </div>
+          {products.map((item) => {
+            const stockCount = item.stock ?? 0;
+            const isOutOfStock = stockCount <= 0;
 
-              <div>
+            return (
+              <div className="pattern-card" key={item._id}>
+                <div>
+                  <div className="pattern-img-frame">
+                    <img src={item.imageUrl} alt={item.name} />
+                  </div>
+
+                  <div className="product-title-stock-row">
+                    <h3>{item.name}</h3>
+                    <span className={`stock-badge ${isOutOfStock ? "out" : stockCount <= 3 ? "low" : ""}`}>
+                      {isOutOfStock ? "Out of Stock" : `Stock: ${stockCount}`}
+                    </span>
+                  </div>
+
+                  <p className="pattern-desc">{item.description}</p>
+                </div>
+
                 <div className="pattern-footer">
                   <span className="pattern-price">₱{item.price}</span>
                   <div className="card-actions">
                     <button
                       className="cart-plus-btn"
-                      title="Add to Cart"
+                      title={isOutOfStock ? "Out of Stock" : "Add to Cart"}
+                      disabled={isOutOfStock}
                       onClick={() => handleAddToCart(item)}
                     >
                       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#8a6c75" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -183,92 +159,19 @@ export default function Shop({ user, setUser, cart, setCart, isAdminMode = false
                     </button>
                     <button
                       className="pill-btn btn-plum buy-now-btn"
+                      disabled={isOutOfStock}
+                      style={isOutOfStock ? { opacity: 0.5, cursor: "not-allowed" } : {}}
                       onClick={() => handleAddToCart(item)}
                     >
-                      Buy now!
+                      {isOutOfStock ? "Sold Out" : "Buy now!"}
                     </button>
                   </div>
                 </div>
-
-                {/* ONLY VISIBLE IN ADMIN VIEW */}
-                {canManage && (
-                  <div className="crud-bar">
-                    <button className="crud-btn" onClick={() => openEditModal(item)}>
-                      Edit
-                    </button>
-                    <button className="crud-btn delete" onClick={() => handleDelete(item._id)}>
-                      Delete
-                    </button>
-                  </div>
-                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </main>
-
-      {/* CREATE / EDIT PATTERN MODAL (ADMIN ONLY) */}
-      {canManage && showModal && (
-        <div className="modal-backdrop">
-          <div className="modal-card">
-            <h2 style={{ marginBottom: "1rem" }}>
-              {editingId ? "Edit Crochet Pattern" : "Add Crochet Pattern"}
-            </h2>
-            <form onSubmit={handleSavePattern}>
-              <div className="form-group">
-                <label>Pattern Name</label>
-                <input
-                  required
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="e.g., Beanie"
-                />
-              </div>
-              <div className="form-group">
-                <label>Description</label>
-                <textarea
-                  required
-                  rows="3"
-                  value={form.description}
-                  onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  placeholder="Describe the crochet item..."
-                />
-              </div>
-              <div className="form-group">
-                <label>Price (₱)</label>
-                <input
-                  required
-                  type="number"
-                  value={form.price}
-                  onChange={(e) => setForm({ ...form, price: e.target.value })}
-                  placeholder="300"
-                />
-              </div>
-              <div className="form-group">
-                <label>Image Path or URL</label>
-                <input
-                  required
-                  value={form.imageUrl}
-                  onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
-                  placeholder="/images/shop_beanie.png"
-                />
-              </div>
-              <div style={{ display: "flex", gap: "0.8rem", justifyContent: "flex-end" }}>
-                <button
-                  type="button"
-                  className="crud-btn"
-                  onClick={() => setShowModal(false)}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="pill-btn btn-plum">
-                  Save
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

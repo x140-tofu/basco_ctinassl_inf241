@@ -7,6 +7,7 @@ import Cart from "./pages/Cart";
 import SignUp from "./pages/SignUp";
 import Login from "./pages/Login";
 import Profile from "./pages/Profile";
+import AdminShop from "./pages/AdminShop";
 import "./App.css";
 
 export default function App() {
@@ -64,24 +65,16 @@ export default function App() {
           element={<Home user={user} setUser={setUser} cartCount={cart.length} />}
         />
         <Route
-          path="/shop"
-          element={<Shop user={user} setUser={setUser} cart={cart} setCart={updateCart} />}
-        />
-        <Route
           path="/cart"
           element={<Cart user={user} setUser={setUser} cart={cart} setCart={updateCart} />}
         />
         <Route
+          path="/shop"
+          element={<Shop user={user} cart={cart} setCart={updateCart} />}
+        />
+        <Route
           path="/shop/admin"
-          element={
-            <Shop
-              user={user}
-              setUser={setUser}
-              cart={cart}
-              setCart={updateCart}
-              isAdminMode={true}
-            />
-          }
+          element={<AdminShop user={user} />}
         />
         <Route path="/signup" element={<SignUp setUser={setUser} />} />
         <Route path="/login" element={<Login setUser={setUser} />} />
