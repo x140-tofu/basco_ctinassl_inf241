@@ -1,15 +1,8 @@
-import { NavLink, Link, useNavigate } from "react-router-dom";
+import { NavLink, Link } from "react-router-dom";
+import UserNavBadge from "./UserNavBadge";
 
-export default function Navbar({ variant = "light", user, setUser, cartCount = 0 }) {
-  const navigate = useNavigate();
+export default function Navbar({ variant = "light", user, cartCount = 0 }) {
   const isPlum = variant === "plum";
-
-  const handleLogout = () => {
-    localStorage.removeItem("kkwt_user");
-    localStorage.removeItem("kkwt_token");
-    setUser(null);
-    navigate("/login");
-  };
 
   return (
     <header className={`navbar ${isPlum ? "navbar-plum navbar-centered-logo" : "navbar-light"}`}>
@@ -31,15 +24,7 @@ export default function Navbar({ variant = "light", user, setUser, cartCount = 0
         <NavLink to="/" end>Home</NavLink>
         <NavLink to="/shop">Shop{cartCount > 0 ? ` (${cartCount})` : ""}</NavLink>
 
-        {user ? (
-          <Link to="/profile" className={`pill-btn ${isPlum ? "btn-white" : "btn-plum"}`}>
-            {user.displayName || user.username}
-          </Link>
-        ) : (
-          <Link to="/signup" className={`pill-btn ${isPlum ? "btn-white" : "btn-plum"}`}>
-            Sign Up
-          </Link>
-        )}
+        <UserNavBadge user={user} variant={isPlum ? "white" : "plum"} />
       </nav>
     </header>
   );

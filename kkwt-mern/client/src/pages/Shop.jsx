@@ -1,15 +1,28 @@
 import { useEffect, useState } from "react";
 import { NavLink, Link, useNavigate } from "react-router-dom";
 import axios from "axios";
+import UserNavBadge from "../components/UserNavBadge";
 
 const API_URL = "http://localhost:5000/api/products";
 
 export default function Shop({ user, cart, setCart }) {
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState("");
+  const [toast, setToast] = useState(null); // { text, type: "success" | "error" }
   const navigate = useNavigate();
 
-  const isAdmin = user?.username?.toLowerCase() === "admin";
+  const isAdmin =
+    user?.role === "admin" || user?.username?.toLowerCase() === "admin";
+
+  const showToast = (text, type = "success") => {
+    setToast({ text, type });
+  };
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 2600);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   const fetchProducts = async (query = "") => {
     try {
@@ -24,19 +37,22 @@ export default function Shop({ user, cart, setCart }) {
     fetchProducts(search);
   }, [search]);
 
-  const handleAddToCart = (product) => {
+  const handleAddToCart = (product, goToCart = false) => {
     const availableStock = product.stock ?? 0;
     const inCartCount = cart.filter(
       (c) => (c.productId || c.patternId) === product._id
     ).length;
 
     if (availableStock <= 0) {
-      alert(`"${product.name}" is currently out of stock.`);
+      showToast(`"${product.name}" is currently out of stock.`, "error");
       return;
     }
 
     if (inCartCount >= availableStock) {
-      alert(`You already have all ${availableStock} available "${product.name}" item(s) in your cart.`);
+      showToast(
+        `Maximum available stock (${availableStock}) for "${product.name}" is already in your cart.`,
+        "error"
+      );
       return;
     }
 
@@ -47,7 +63,12 @@ export default function Shop({ user, cart, setCart }) {
       imageUrl: product.imageUrl,
     };
     setCart((prev) => [...prev, cartItem]);
-    alert(`Added "${product.name}" to your cart!`);
+
+    if (goToCart) {
+      navigate("/cart");
+    } else {
+      showToast(`Added "${product.name}" to your cart!`, "success");
+    }
   };
 
   return (
@@ -84,15 +105,7 @@ export default function Shop({ user, cart, setCart }) {
             </Link>
           )}
 
-          {user ? (
-            <Link to="/profile" className="pill-btn btn-plum">
-              {user.displayName || user.username}
-            </Link>
-          ) : (
-            <Link to="/signup" className="pill-btn btn-plum">
-              Sign Up
-            </Link>
-          )}
+          <UserNavBadge user={user} variant="plum" />
         </nav>
       </header>
 
@@ -145,7 +158,7 @@ export default function Shop({ user, cart, setCart }) {
                       className="cart-plus-btn"
                       title={isOutOfStock ? "Out of Stock" : "Add to Cart"}
                       disabled={isOutOfStock}
-                      onClick={() => handleAddToCart(item)}
+                      onClick={() => handleAddToCart(item, false)}
                     >
                       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#8a6c75" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <circle cx="9" cy="20" r="1.5" />
@@ -159,7 +172,7 @@ export default function Shop({ user, cart, setCart }) {
                       className="pill-btn btn-plum buy-now-btn"
                       disabled={isOutOfStock}
                       style={isOutOfStock ? { opacity: 0.5, cursor: "not-allowed" } : {}}
-                      onClick={() => handleAddToCart(item)}
+                      onClick={() => handleAddToCart(item, true)}
                     >
                       {isOutOfStock ? "Sold Out" : "Buy now!"}
                     </button>
@@ -170,6 +183,16 @@ export default function Shop({ user, cart, setCart }) {
           })}
         </div>
       </main>
+
+      {/* FLOATING TOAST NOTIFICATION */}
+      {toast && (
+        <div className={`kkwt-toast ${toast.type === "error" ? "error" : ""}`}>
+          <span className="kkwt-toast-badge">
+            {toast.type === "error" ? "!" : "✓"}
+          </span>
+          <span>{toast.text}</span>
+        </div>
+      )}
     </div>
   );
 }

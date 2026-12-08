@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { NavLink, Link, useNavigate } from "react-router-dom";
 import axios from "axios";
+import ConfirmModal from "../components/ConfirmationModal";
 
 export default function Profile({ user, setUser }) {
   const navigate = useNavigate();
@@ -24,6 +25,26 @@ export default function Profile({ user, setUser }) {
   const [editingOrderId, setEditingOrderId] = useState(null);
   const [editPaymentMethod, setEditPaymentMethod] = useState("");
   const [editItems, setEditItems] = useState([]);
+
+  // Custom KKWT confirmation modal & toast state
+  const [confirmDialog, setConfirmDialog] = useState({
+    open: false,
+    type: "logout",
+    message: "",
+    confirmText: "Confirm",
+    onConfirm: null,
+  });
+  const [toast, setToast] = useState(null);
+
+  const showToast = (text, type = "success") => {
+    setToast({ text, type });
+  };
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 2600);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   const isAdmin =
     user?.role === "admin" || user?.username?.toLowerCase() === "admin";
@@ -94,16 +115,24 @@ export default function Profile({ user, setUser }) {
     }
   }, [activeTab]);
 
-  const handleLogout = () => {
-    localStorage.removeItem("kkwt_user");
-    localStorage.removeItem("kkwt_token");
-    localStorage.removeItem("kkwt_cart");
-    if (setUser) {
-      setUser(null);
-      navigate("/login");
-    } else {
-      window.location.href = "/login";
-    }
+  const promptLogout = () => {
+    setConfirmDialog({
+      open: true,
+      type: "logout",
+      message: "Are you sure you want to logout?",
+      confirmText: "Logout",
+      onConfirm: () => {
+        localStorage.removeItem("kkwt_user");
+        localStorage.removeItem("kkwt_token");
+        localStorage.removeItem("kkwt_cart");
+        if (setUser) {
+          setUser(null);
+          navigate("/login");
+        } else {
+          window.location.href = "/login";
+        }
+      },
+    });
   };
 
   const handleAvatarUpload = (e) => {
@@ -141,9 +170,12 @@ export default function Profile({ user, setUser }) {
       const updatedUser = { ...user, ...res.data };
       localStorage.setItem("kkwt_user", JSON.stringify(updatedUser));
       if (setUser) setUser(updatedUser);
-      alert("Profile saved successfully!");
+      showToast("Profile saved successfully!", "success");
     } catch (err) {
-      alert(err.response?.data?.message || "Failed to update profile.");
+      showToast(
+        err.response?.data?.message || "Failed to update profile.",
+        "error"
+      );
     }
   };
 
@@ -166,7 +198,10 @@ export default function Profile({ user, setUser }) {
 
   const saveEditedOrder = async (orderId) => {
     if (editItems.length === 0) {
-      alert("An order must have at least 1 item. Use Delete to cancel the entire order.");
+      showToast(
+        "An order must have at least 1 item. Use Delete to cancel it.",
+        "error"
+      );
       return;
     }
 
@@ -180,21 +215,30 @@ export default function Profile({ user, setUser }) {
         prev.map((o) => (o._id === orderId ? res.data : o))
       );
       cancelEditingOrder();
+      showToast("Order updated!", "success");
     } catch (err) {
-      alert("Failed to update order.");
+      showToast("Failed to update order.", "error");
     }
   };
 
-  const handleDeleteOrder = async (orderId) => {
-    if (!window.confirm("Are you sure you want to delete this order from your history?")) {
-      return;
-    }
-    try {
-      await axios.delete(`http://localhost:5000/api/orders/${orderId}`);
-      setOrders((prev) => prev.filter((o) => o._id !== orderId));
-    } catch (err) {
-      alert("Failed to delete order.");
-    }
+  const promptDeleteOrder = (orderId) => {
+    setConfirmDialog({
+      open: true,
+      type: "delete",
+      message: "Delete this order from your history?",
+      confirmText: "Delete",
+      onConfirm: async () => {
+        try {
+          await axios.delete(`http://localhost:5000/api/orders/${orderId}`);
+          setOrders((prev) => prev.filter((o) => o._id !== orderId));
+          showToast("Order deleted from history.", "success");
+        } catch (err) {
+          showToast("Failed to delete order.", "error");
+        } finally {
+          setConfirmDialog((prev) => ({ ...prev, open: false }));
+        }
+      },
+    });
   };
 
   return (
@@ -218,7 +262,7 @@ export default function Profile({ user, setUser }) {
 
           <button
             type="button"
-            onClick={handleLogout}
+            onClick={promptLogout}
             className="logout-icon-btn"
             title="Logout"
           >
@@ -457,7 +501,7 @@ export default function Profile({ user, setUser }) {
                               <button
                                 type="button"
                                 className="purchase-delete-btn"
-                                onClick={() => handleDeleteOrder(order._id)}
+                                onClick={() => promptDeleteOrder(order._id)}
                               >
                                 Delete
                               </button>
@@ -527,6 +571,26 @@ export default function Profile({ user, setUser }) {
           )}
         </div>
       </main>
+
+      {/* KKWT CENTERED CONFIRMATION MODAL */}
+      <ConfirmModal
+        open={confirmDialog.open}
+        type={confirmDialog.type}
+        message={confirmDialog.message}
+        confirmText={confirmDialog.confirmText}
+        onConfirm={confirmDialog.onConfirm}
+        onCancel={() => setConfirmDialog((prev) => ({ ...prev, open: false }))}
+      />
+
+      {/* FLOATING TOAST NOTIFICATION */}
+      {toast && (
+        <div className={`kkwt-toast ${toast.type === "error" ? "error" : ""}`}>
+          <span className="kkwt-toast-badge">
+            {toast.type === "error" ? "!" : "✓"}
+          </span>
+          <span>{toast.text}</span>
+        </div>
+      )}
     </div>
   );
 }

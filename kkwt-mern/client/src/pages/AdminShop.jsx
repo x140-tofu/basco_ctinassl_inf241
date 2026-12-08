@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { NavLink, Link } from "react-router-dom";
 import axios from "axios";
+import ConfirmModal from "../components/ConfirmationModal";
+import UserNavBadge from "../components/UserNavBadge";
 
 const API_URL = "http://localhost:5000/api/products";
 const ORDERS_URL = "http://localhost:5000/api/orders";
@@ -28,6 +30,26 @@ export default function AdminShop({ user }) {
     stock: 10,
     imageUrl: "",
   });
+
+  // Custom KKWT confirmation modal & toast notification state
+  const [confirmDialog, setConfirmDialog] = useState({
+    open: false,
+    type: "delete",
+    message: "",
+    confirmText: "Delete",
+    onConfirm: null,
+  });
+  const [toast, setToast] = useState(null);
+
+  const showToast = (text, type = "success") => {
+    setToast({ text, type });
+  };
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 2600);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   const adminName = user?.displayName || user?.username || "Admin";
 
@@ -86,14 +108,24 @@ export default function AdminShop({ user }) {
     fetchOrders();
   };
 
-  const handleDeleteOrder = async (orderId) => {
-    if (!window.confirm("Remove this customer order record?")) return;
-    try {
-      await axios.delete(`${ORDERS_URL}/${orderId}`);
-      setOrders((prev) => prev.filter((o) => o._id !== orderId));
-    } catch (err) {
-      alert("Failed to delete order.");
-    }
+  const promptDeleteOrder = (orderId) => {
+    setConfirmDialog({
+      open: true,
+      type: "delete",
+      message: "Remove this customer order record?",
+      confirmText: "Delete",
+      onConfirm: async () => {
+        try {
+          await axios.delete(`${ORDERS_URL}/${orderId}`);
+          setOrders((prev) => prev.filter((o) => o._id !== orderId));
+          showToast("Customer order removed.", "success");
+        } catch (err) {
+          showToast("Failed to delete order.", "error");
+        } finally {
+          setConfirmDialog((prev) => ({ ...prev, open: false }));
+        }
+      },
+    });
   };
 
   const openCreateModal = () => {
@@ -132,13 +164,18 @@ export default function AdminShop({ user }) {
     try {
       if (editingId) {
         await axios.put(`${API_URL}/${editingId}`, payload);
+        showToast(`Updated "${form.name}"!`, "success");
       } else {
         await axios.post(API_URL, payload);
+        showToast(`Added "${form.name}" to inventory!`, "success");
       }
       setShowModal(false);
       fetchProducts(search);
     } catch (err) {
-      alert(err.response?.data?.message || "Failed to save product.");
+      showToast(
+        err.response?.data?.message || "Failed to save product.",
+        "error"
+      );
     }
   };
 
@@ -154,19 +191,32 @@ export default function AdminShop({ user }) {
         adminName,
       });
       fetchProducts(search);
+      showToast(`${product.name} stock updated to ${nextStock}.`, "success");
     } catch (err) {
-      alert("Failed to update stock.");
+      showToast("Failed to update stock.", "error");
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm("Delete this crochet product from inventory?")) return;
-    try {
-      await axios.delete(`${API_URL}/${id}?adminName=${encodeURIComponent(adminName)}`);
-      fetchProducts(search);
-    } catch (err) {
-      alert("Failed to delete product.");
-    }
+  const promptDeleteProduct = (product) => {
+    setConfirmDialog({
+      open: true,
+      type: "delete",
+      message: `Delete "${product.name}" from inventory?`,
+      confirmText: "Delete",
+      onConfirm: async () => {
+        try {
+          await axios.delete(
+            `${API_URL}/${product._id}?adminName=${encodeURIComponent(adminName)}`
+          );
+          fetchProducts(search);
+          showToast(`Deleted "${product.name}".`, "success");
+        } catch (err) {
+          showToast("Failed to delete product.", "error");
+        } finally {
+          setConfirmDialog((prev) => ({ ...prev, open: false }));
+        }
+      },
+    });
   };
 
   return (
@@ -198,15 +248,7 @@ export default function AdminShop({ user }) {
           <NavLink to="/shop">Customer Shop</NavLink>
           <NavLink to="/shop/admin">Admin</NavLink>
 
-          {user ? (
-            <Link to="/profile" className="pill-btn btn-plum">
-              {user.displayName || user.username}
-            </Link>
-          ) : (
-            <Link to="/login" className="pill-btn btn-plum">
-              Login
-            </Link>
-          )}
+          <UserNavBadge user={user} variant="plum" />
         </nav>
       </header>
 
@@ -325,7 +367,10 @@ export default function AdminShop({ user }) {
                     <button className="crud-btn" onClick={() => openEditModal(item)}>
                       Edit Details
                     </button>
-                    <button className="crud-btn delete" onClick={() => handleDelete(item._id)}>
+                    <button
+                      className="crud-btn delete"
+                      onClick={() => promptDeleteProduct(item)}
+                    >
                       Delete
                     </button>
                   </div>
@@ -459,7 +504,7 @@ export default function AdminShop({ user }) {
                       <button
                         type="button"
                         className="purchase-delete-btn"
-                        onClick={() => handleDeleteOrder(order._id)}
+                        onClick={() => promptDeleteOrder(order._id)}
                       >
                         Delete
                       </button>
@@ -551,6 +596,26 @@ export default function AdminShop({ user }) {
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* KKWT CENTERED CONFIRMATION MODAL */}
+      <ConfirmModal
+        open={confirmDialog.open}
+        type={confirmDialog.type}
+        message={confirmDialog.message}
+        confirmText={confirmDialog.confirmText}
+        onConfirm={confirmDialog.onConfirm}
+        onCancel={() => setConfirmDialog((prev) => ({ ...prev, open: false }))}
+      />
+
+      {/* FLOATING TOAST NOTIFICATION */}
+      {toast && (
+        <div className={`kkwt-toast ${toast.type === "error" ? "error" : ""}`}>
+          <span className="kkwt-toast-badge">
+            {toast.type === "error" ? "!" : "✓"}
+          </span>
+          <span>{toast.text}</span>
         </div>
       )}
     </div>

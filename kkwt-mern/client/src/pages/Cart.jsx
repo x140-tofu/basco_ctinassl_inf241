@@ -1,9 +1,11 @@
 import { useState, useEffect } from "react";
 import { NavLink, Link, useNavigate } from "react-router-dom";
 import axios from "axios";
+import UserNavBadge from "../components/UserNavBadge";
 
-export default function Cart({ user, setUser, cart, setCart }) {
+export default function Cart({ user, cart, setCart }) {
   const [paymentMethod, setPaymentMethod] = useState("card");
+  const [toast, setToast] = useState(null);
   const [cardForm, setCardForm] = useState({
     name: "",
     number: "",
@@ -22,6 +24,16 @@ export default function Cart({ user, setUser, cart, setCart }) {
   });
   const navigate = useNavigate();
 
+  const showToast = (text, type = "success") => {
+    setToast({ text, type });
+  };
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 2600);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
   // Auto-fill COD fields whenever user profile data is available
   useEffect(() => {
     if (user) {
@@ -37,12 +49,13 @@ export default function Cart({ user, setUser, cart, setCart }) {
 
   const handleRemoveItem = (indexToRemove) => {
     setCart((prev) => prev.filter((_, idx) => idx !== indexToRemove));
+    showToast("Item removed from cart.", "success");
   };
 
   const handleCheckout = async (e) => {
     e.preventDefault();
     if (cart.length === 0) {
-      alert("Your shopping cart is empty!");
+      showToast("Your shopping cart is empty!", "error");
       return;
     }
 
@@ -75,11 +88,17 @@ export default function Cart({ user, setUser, cart, setCart }) {
         paymentMethod: resolvedPaymentMethod,
       });
 
-      alert(`Order totaling ₱${totalAmount} (${resolvedPaymentMethod}) saved! Check your 'Profile' page for order history.`);
       setCart([]);
-      navigate("/shop");
+      showToast(
+        `Order totaling ₱${totalAmount} (${resolvedPaymentMethod}) placed!`,
+        "success"
+      );
+      setTimeout(() => navigate("/shop"), 1400);
     } catch (err) {
-      alert(err.response?.data?.message || "Failed to save order. Check if backend server is running.");
+      showToast(
+        err.response?.data?.message || "Failed to place order. Check backend server.",
+        "error"
+      );
     }
   };
 
@@ -96,19 +115,9 @@ export default function Cart({ user, setUser, cart, setCart }) {
 
         <nav className="nav-links">
           <NavLink to="/" end>Home</NavLink>
-          <a href="#about">About</a>
           <NavLink to="/shop" className="active">Shop</NavLink>
-          <a href="#blog">Blog</a>
 
-          {user ? (
-            <Link to="/profile" className="pill-btn btn-plum">
-              {user.displayName || user.username}
-            </Link>
-          ) : (
-            <Link to="/signup" className="pill-btn btn-plum">
-              Sign Up
-            </Link>
-          )}
+          <UserNavBadge user={user} variant="plum" />
         </nav>
       </header>
 
@@ -370,6 +379,16 @@ export default function Cart({ user, setUser, cart, setCart }) {
           </div>
         </div>
       </main>
+
+      {/* FLOATING TOAST NOTIFICATION */}
+      {toast && (
+        <div className={`kkwt-toast ${toast.type === "error" ? "error" : ""}`}>
+          <span className="kkwt-toast-badge">
+            {toast.type === "error" ? "!" : "✓"}
+          </span>
+          <span>{toast.text}</span>
+        </div>
+      )}
     </div>
   );
 }
