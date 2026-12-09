@@ -34,7 +34,6 @@ export default function Cart({ user, cart, setCart }) {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  // Auto-fill COD fields whenever user profile data is available
   useEffect(() => {
     if (user) {
       setCodForm((prev) => ({
