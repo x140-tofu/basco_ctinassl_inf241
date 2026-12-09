@@ -31,7 +31,6 @@ export default function AdminShop({ user }) {
     imageUrl: "",
   });
 
-  // Custom KKWT confirmation modal & toast notification state
   const [confirmDialog, setConfirmDialog] = useState({
     open: false,
     type: "delete",
